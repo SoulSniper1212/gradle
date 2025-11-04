@@ -18,13 +18,14 @@ package org.gradle.api.internal.tasks.testing.report.generic;
 
 import com.google.common.collect.Iterables;
 import org.apache.commons.lang3.stream.Streams;
-import org.gradle.api.internal.tasks.testing.report.generic.MetadataRendererRegistry.MetadataRenderer;
-import org.gradle.api.internal.tasks.testing.results.serializable.TestOutputReader;
+import org.gradle.api.internal.tasks.testing.DefaultFileAttachment;
 import org.gradle.api.internal.tasks.testing.results.serializable.SerializableFailure;
 import org.gradle.api.internal.tasks.testing.results.serializable.SerializableTestResult;
-import org.gradle.api.internal.tasks.testing.results.serializable.SerializedMetadata;
+import org.gradle.api.internal.tasks.testing.results.serializable.TestOutputReader;
+import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestOutputEvent;
 import org.gradle.api.tasks.testing.TestResult;
+import org.gradle.internal.Cast;
 import org.gradle.internal.html.SimpleHtmlWriter;
 import org.gradle.internal.time.TimeFormatting;
 import org.gradle.reporting.ReportRenderer;
@@ -37,8 +38,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.gradle.reporting.HtmlWriterTools.addClipboardCopyButton;
@@ -314,11 +317,8 @@ public abstract class PerRootTabRenderer extends ReportRenderer<TestTreeModel, S
 
     @SuppressWarnings({"MethodMayBeStatic", "UnusedReturnValue"})
     public static final class ForMetadata extends PerRootTabRenderer {
-        private final MetadataRendererRegistry metadataRendererRegistry;
-
-        public ForMetadata(int rootIndex, int perRootInfoIndex, MetadataRendererRegistry metadataRendererRegistry) {
+        public ForMetadata(int rootIndex, int perRootInfoIndex) {
             super(rootIndex, perRootInfoIndex);
-            this.metadataRendererRegistry = metadataRendererRegistry;
         }
 
         @Override
@@ -353,14 +353,23 @@ public abstract class PerRootTabRenderer extends ReportRenderer<TestTreeModel, S
             return htmlWriter;
         }
 
-        private SimpleHtmlWriter renderMetadataTableBody(List<SerializedMetadata> metadatas, SimpleHtmlWriter htmlWriter) throws IOException {
+        private SimpleHtmlWriter renderMetadataTableBody(List<TestMetadataEvent> metadatas, SimpleHtmlWriter htmlWriter) throws IOException {
             htmlWriter.startElement("tbody");
-            for (int metadataIdx = 0; metadataIdx < metadatas.size(); metadataIdx++) {
-                SerializedMetadata metadata = metadatas.get(metadataIdx);
-                renderFirstMetadataElement(metadata, metadataIdx, htmlWriter);
-                if (metadata.getEntries().size() > 1) {
-                    List<SerializedMetadata.SerializedMetadataElement> additionalEntries = metadata.getEntries().subList(1, metadata.getEntries().size());
-                    renderAdditionalMetadataElements(additionalEntries, metadataIdx, htmlWriter);
+            int metadataIdx = 0;
+            for (TestMetadataEvent metadata : metadatas) {
+                if (metadata.getPayload() instanceof Map) {
+                    Map<String, String> keyValues = Cast.uncheckedNonnullCast(metadata.getPayload());
+
+                    htmlWriter.startElement("tr").attribute("class", metadataIdx % 2 == 0 ? "even" : "odd");
+                        htmlWriter.startElement("td").attribute("rowspan", Integer.toString(keyValues.size()))
+                            .startElement("span").attribute("class", "time")
+                                .characters(formatLogTime(metadata.getLogTime()))
+                            .endElement()
+                        .endElement();
+                    renderKeyValues(keyValues, metadataIdx, htmlWriter);
+                    htmlWriter.endElement();
+
+                    metadataIdx++;
                 }
             }
             htmlWriter.endElement();
@@ -368,17 +377,8 @@ public abstract class PerRootTabRenderer extends ReportRenderer<TestTreeModel, S
             return htmlWriter;
         }
 
-        private SimpleHtmlWriter renderFirstMetadataElement(SerializedMetadata metadata, int metadataIdx, SimpleHtmlWriter htmlWriter) throws IOException {
-            htmlWriter.startElement("tr").attribute("class", metadataIdx % 2 == 0 ? "even" : "odd");
-                renderMetadataTimeCell(metadata, htmlWriter);
-                renderMetadataKeyValueCells(metadata.getEntries().get(0), htmlWriter)
-            .endElement();
-
-            return htmlWriter;
-        }
-
-        private SimpleHtmlWriter renderAdditionalMetadataElements(List<SerializedMetadata.SerializedMetadataElement> elements, int metadataIdx, SimpleHtmlWriter htmlWriter) throws IOException {
-            for (SerializedMetadata.SerializedMetadataElement element : elements) {
+        private SimpleHtmlWriter renderKeyValues(Map<String, String> keyValues, int metadataIdx, SimpleHtmlWriter htmlWriter) throws IOException {
+            for (Map.Entry<String, String> element : keyValues.entrySet()) {
                 htmlWriter.startElement("tr").attribute("class", metadataIdx % 2 == 0 ? "even" : "odd");
                     renderMetadataKeyValueCells(element, htmlWriter);
                 htmlWriter.endElement();
@@ -387,39 +387,102 @@ public abstract class PerRootTabRenderer extends ReportRenderer<TestTreeModel, S
             return htmlWriter;
         }
 
-        private SimpleHtmlWriter renderMetadataTimeCell(SerializedMetadata metadata, SimpleHtmlWriter htmlWriter) throws IOException {
-            htmlWriter.startElement("td").attribute("rowspan", Integer.toString(metadata.getEntries().size()))
-                .startElement("span").attribute("class", "time")
-                    .characters(formatLogTime(metadata.getLogTime()))
-                .endElement()
-            .endElement();
-
-            return htmlWriter;
-        }
-
-        private SimpleHtmlWriter renderMetadataKeyValueCells(SerializedMetadata.SerializedMetadataElement element, SimpleHtmlWriter htmlWriter) throws IOException {
+        private SimpleHtmlWriter renderMetadataKeyValueCells(Map.Entry<String, String> element, SimpleHtmlWriter htmlWriter) throws IOException {
             htmlWriter
                 .startElement("td").attribute("class", "key")
                     .characters(element.getKey())
                 .endElement()
-                .startElement("td").attribute("class", "value");
-                    renderMetadataValue(element, htmlWriter)
+                .startElement("td").attribute("class", "value")
+                    .characters(element.getValue())
                 .endElement();
 
             return htmlWriter;
         }
 
-        private SimpleHtmlWriter renderMetadataValue(SerializedMetadata.SerializedMetadataElement element, SimpleHtmlWriter htmlWriter) throws IOException {
-            MetadataRenderer renderer = metadataRendererRegistry.getRenderer(element.getValueType());
+        private String formatLogTime(long logTime) {
+            Instant instant = Instant.ofEpochMilli(logTime);
 
-            try {
-                return renderer.render(element.getValue(), htmlWriter);
-            } catch (Exception e) {
-                return (SimpleHtmlWriter) htmlWriter
-                    .startElement("span").attribute("class", "unrenderable")
-                        .characters("[error rendering value]")
-                    .endElement();
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS z")
+                .withZone(ZoneId.systemDefault());
+
+            return formatter.format(instant);
+        }
+    }
+
+    public static final class ForAttachments extends PerRootTabRenderer {
+        public ForAttachments(int rootIndex, int perRootInfoIndex) {
+            super(rootIndex, perRootInfoIndex);
+        }
+
+        @Override
+        protected void render(TestTreeModel.PerRootInfo info, SimpleHtmlWriter htmlWriter) throws IOException {
+            htmlWriter.startElement("div").attribute("class", "metadata");
+            renderFileAttachments(info, htmlWriter);
+            htmlWriter.endElement();
+        }
+
+        private void renderFileAttachments(TestTreeModel.PerRootInfo info, SimpleHtmlWriter htmlWriter) throws IOException {
+            htmlWriter.startElement("table");
+            htmlWriter.startElement("thead")
+                .startElement("tr")
+                .startElement("th")
+                .characters("Time")
+                .endElement()
+                .startElement("th")
+                .characters("Path")
+                .endElement()
+                .startElement("th")
+                .characters("Media type")
+                .endElement()
+                .endElement()
+                .endElement();
+            htmlWriter.startElement("tbody");
+            int metadataIdx = 0;
+            for (TestMetadataEvent metadata : info.getMetadatas()) {
+                if (metadata.getPayload() instanceof DefaultFileAttachment) {
+
+                    DefaultFileAttachment fileAttachment = (DefaultFileAttachment) metadata.getPayload();
+                    // TODO: Replace this with something smarter to send the actual FileEntry contents across without going through Map<String, String>
+                    Map<String, String> keyValues = new LinkedHashMap<>();
+                    keyValues.put(fileAttachment.getPathToAttachment().getFileName() + ":mediaType", fileAttachment.getMediaType());
+                    keyValues.put(fileAttachment.getPathToAttachment().getFileName() + ":path", fileAttachment.getPathToAttachment().getFileName().toString());
+
+                    htmlWriter.startElement("tr").attribute("class", metadataIdx % 2 == 0 ? "even" : "odd");
+                    htmlWriter.startElement("td").attribute("rowspan", Integer.toString(keyValues.size()))
+                        .startElement("span").attribute("class", "time")
+                        .characters(formatLogTime(metadata.getLogTime()))
+                        .endElement()
+                        .endElement();
+                    renderKeyValues(keyValues, metadataIdx, htmlWriter);
+                    htmlWriter.endElement();
+
+                    metadataIdx++;
+                }
             }
+            htmlWriter.endElement();
+            htmlWriter.endElement();
+        }
+
+        private SimpleHtmlWriter renderKeyValues(Map<String, String> keyValues, int metadataIdx, SimpleHtmlWriter htmlWriter) throws IOException {
+            for (Map.Entry<String, String> element : keyValues.entrySet()) {
+                htmlWriter.startElement("tr").attribute("class", metadataIdx % 2 == 0 ? "even" : "odd");
+                renderMetadataKeyValueCells(element, htmlWriter);
+                htmlWriter.endElement();
+            }
+
+            return htmlWriter;
+        }
+
+        private SimpleHtmlWriter renderMetadataKeyValueCells(Map.Entry<String, String> element, SimpleHtmlWriter htmlWriter) throws IOException {
+            htmlWriter
+                .startElement("td").attribute("class", "key")
+                .characters(element.getKey())
+                .endElement()
+                .startElement("td").attribute("class", "value")
+                .characters(element.getValue())
+                .endElement();
+
+            return htmlWriter;
         }
 
         private String formatLogTime(long logTime) {

@@ -75,19 +75,16 @@ public abstract class GenericHtmlTestReportGenerator implements TestReportGenera
     }
     private final BuildOperationRunner buildOperationRunner;
     private final BuildOperationExecutor buildOperationExecutor;
-    private final MetadataRendererRegistry metadataRendererRegistry;
     private final Path reportsDirectory;
 
     @Inject
     public GenericHtmlTestReportGenerator(
         BuildOperationRunner buildOperationRunner,
         BuildOperationExecutor buildOperationExecutor,
-        MetadataRendererRegistry metadataRendererRegistry,
         Path reportsDirectory
     ) {
         this.buildOperationRunner = buildOperationRunner;
         this.buildOperationExecutor = buildOperationExecutor;
-        this.metadataRendererRegistry = metadataRendererRegistry;
         this.reportsDirectory = reportsDirectory;
     }
 
@@ -174,8 +171,7 @@ public abstract class GenericHtmlTestReportGenerator implements TestReportGenera
                         tree,
                         output,
                         outputReaders,
-                        rootDisplayNames,
-                        metadataRendererRegistry
+                        rootDisplayNames
                     ));
                     for (String child : tree.getChildren().keySet()) {
                         queueTree(queue, tree.getChildren().get(child), output);
@@ -193,22 +189,19 @@ public abstract class GenericHtmlTestReportGenerator implements TestReportGenera
         private final HtmlReportBuilder output;
         private final List<TestOutputReader> outputReaders;
         private final List<String> rootDisplayNames;
-        private final MetadataRendererRegistry metadataRendererRegistry;
 
         HtmlReportFileGenerator(
             String fileUrl,
             TestTreeModel results,
             HtmlReportBuilder output,
             List<TestOutputReader> outputReaders,
-            List<String> rootDisplayNames,
-            MetadataRendererRegistry metadataRendererRegistry
+            List<String> rootDisplayNames
         ) {
             this.fileUrl = fileUrl;
             this.results = results;
             this.output = output;
             this.outputReaders = outputReaders;
             this.rootDisplayNames = rootDisplayNames;
-            this.metadataRendererRegistry = metadataRendererRegistry;
         }
 
         @Override
@@ -218,7 +211,7 @@ public abstract class GenericHtmlTestReportGenerator implements TestReportGenera
 
         @Override
         public void run(BuildOperationContext context) {
-            output.renderHtmlPage(fileUrl, results, new GenericPageRenderer(outputReaders, rootDisplayNames, metadataRendererRegistry));
+            output.renderHtmlPage(fileUrl, results, new GenericPageRenderer(outputReaders, rootDisplayNames));
         }
     }
 

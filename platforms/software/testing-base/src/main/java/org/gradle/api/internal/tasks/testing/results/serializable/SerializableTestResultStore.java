@@ -19,7 +19,6 @@ package org.gradle.api.internal.tasks.testing.results.serializable;
 import com.google.common.base.Throwables;
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
-import org.gradle.api.internal.tasks.testing.DefaultFileAttachment;
 import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestDescriptorInternal;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
@@ -29,7 +28,6 @@ import org.gradle.api.tasks.testing.TestFailure;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestOutputEvent;
 import org.gradle.api.tasks.testing.TestResult;
-import org.gradle.internal.Cast;
 import org.gradle.internal.UncheckedException;
 import org.gradle.internal.concurrent.CompositeStoppable;
 import org.gradle.internal.serialize.ExceptionSerializationUtil;
@@ -47,7 +45,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,8 +107,8 @@ public final class SerializableTestResultStore {
         private final TestOutputWriter outputWriter;
         private long nextId = 1;
 
-        // Map from testDescriptor -> Serialized metadata associated with that descriptor
-        private final Multimap<TestDescriptorInternal, SerializedMetadata> metadatas = LinkedHashMultimap.create();
+        // Map from testDescriptor -> metadata associated with that descriptor
+        private final Multimap<TestDescriptorInternal, TestMetadataEvent> metadatas = LinkedHashMultimap.create();
 
         private Writer(Path serializedResultsFile, Path outputEventsFile, int diskSkipLevels) throws IOException {
             this.serializedResultsFile = serializedResultsFile;
@@ -185,7 +182,7 @@ public final class SerializableTestResultStore {
                 testNodeBuilder.addFailure(convertToSerializableFailure(failure));
             }
 
-            for (SerializedMetadata metadata : metadatas.removeAll(testDescriptor)) {
+            for (TestMetadataEvent metadata : metadatas.removeAll(testDescriptor)) {
                 testNodeBuilder.addMetadata(metadata);
             }
 
@@ -209,7 +206,7 @@ public final class SerializableTestResultStore {
                 extraFlattenedResults.clear();
 
                 for (TestDescriptorInternal flattenedDescriptor : extraFlattenedDescriptors) {
-                    for (SerializedMetadata metadata : metadatas.removeAll(flattenedDescriptor)) {
+                    for (TestMetadataEvent metadata : metadatas.removeAll(flattenedDescriptor)) {
                         testNodeBuilder.addMetadata(metadata);
                     }
                 }
@@ -288,17 +285,7 @@ public final class SerializableTestResultStore {
 
         @Override
         public void metadata(TestDescriptorInternal testDescriptor, TestMetadataEvent event) {
-            if (event.getPayload() instanceof Map) {
-                Map<String, Object> map = Cast.uncheckedNonnullCast(event.getPayload());
-                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), map));
-            } else {
-                DefaultFileAttachment fileAttachment = (DefaultFileAttachment) event.getPayload();
-                // TODO: Replace this with something smarter to send the actual FileEntry contents across without going through Map<String, String>
-                Map<String, Object> map = new LinkedHashMap<>();
-                map.put(fileAttachment.getPathToAttachment().getFileName() + ":mediaType", fileAttachment.getMediaType());
-                map.put(fileAttachment.getPathToAttachment().getFileName() + ":path", fileAttachment.getPathToAttachment().getFileName().toString());
-                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), map));
-            }
+            metadatas.put(testDescriptor, event);
         }
 
         @Override
@@ -361,6 +348,8 @@ public final class SerializableTestResultStore {
                 }
                 action.accept(new OutputTrackedResult(entry, testResult, parentId));
             }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         }
     }
 

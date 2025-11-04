@@ -27,7 +27,7 @@ import org.gradle.api.internal.tasks.testing.results.serializable.OutputEntry;
 import org.gradle.api.internal.tasks.testing.results.serializable.OutputTrackedResult;
 import org.gradle.api.internal.tasks.testing.results.serializable.SerializableTestResult;
 import org.gradle.api.internal.tasks.testing.results.serializable.SerializableTestResultStore;
-import org.gradle.api.internal.tasks.testing.results.serializable.SerializedMetadata;
+import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestResult;
 import org.gradle.util.Path;
 import org.jspecify.annotations.Nullable;
@@ -209,7 +209,7 @@ public class TestTreeModel {
             return skippedLeafCount;
         }
 
-        public List<SerializedMetadata> getMetadatas() {
+        public List<TestMetadataEvent> getMetadatas() {
             return outputTrackedResult.getInnerResult().getMetadatas();
         }
 
