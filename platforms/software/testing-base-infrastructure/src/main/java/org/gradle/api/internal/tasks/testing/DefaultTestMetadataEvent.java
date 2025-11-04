@@ -17,6 +17,7 @@
 package org.gradle.api.internal.tasks.testing;
 
 import org.gradle.api.tasks.testing.TestMetadataEvent;
+import org.gradle.internal.Cast;
 import org.jspecify.annotations.NullMarked;
 
 import java.util.Map;
@@ -28,11 +29,11 @@ import java.util.Map;
 public final class DefaultTestMetadataEvent implements TestMetadataEvent {
     private final long logTime;
 
-    private final Map<String, Object> values;
+    private final Object payload;
 
-    public DefaultTestMetadataEvent(long logTime, Map<String, Object> values) {
+    public DefaultTestMetadataEvent(long logTime, Object payload) {
         this.logTime = logTime;
-        this.values = values;
+        this.payload = payload;
     }
 
     @Override
@@ -42,6 +43,14 @@ public final class DefaultTestMetadataEvent implements TestMetadataEvent {
 
     @Override
     public Map<String, Object> getValues() {
-        return values;
+        if (payload instanceof Map) {
+            return Cast.uncheckedNonnullCast(payload);
+        }
+        throw new IllegalStateException("Unknown type of test metadata: " + payload.getClass());
+    }
+
+    @Override
+    public Object getPayload() {
+        return payload;
     }
 }

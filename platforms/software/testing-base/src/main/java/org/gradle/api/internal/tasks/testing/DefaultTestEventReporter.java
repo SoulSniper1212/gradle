@@ -85,7 +85,12 @@ class DefaultTestEventReporter implements TestEventReporterInternal {
         Preconditions.checkNotNull(values, "Metadata can not be null!");
         Preconditions.checkArgument(!values.isEmpty(), "Metadata can not be empty!");
         listener.metadata(testDescriptor, new DefaultTestMetadataEvent(logTime.toEpochMilli(), values));
-}
+    }
+
+    @Override
+    public void metadata(Instant logTime, Object payload) {
+        listener.metadata(testDescriptor, new DefaultTestMetadataEvent(logTime.toEpochMilli(), payload));
+    }
 
     @Override
     public void succeeded(Instant endTime) {

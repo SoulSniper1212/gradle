@@ -635,6 +635,7 @@ public class BuildProgressListenerAdapter implements InternalBuildProgressListen
 
     private TestMetadataEvent transformTestMetadata(InternalTestMetadataEvent event, InternalTestMetadataDescriptor descriptor) {
         OperationDescriptor clientDescriptor = addDescriptor(event.getDescriptor(), toDescriptor(descriptor));
+        // TODO: Deal with version2
         return new DefaultTestMetadataEvent(event.getEventTime(), clientDescriptor, event.getValues());
     }
 

@@ -16,40 +16,42 @@
 
 package org.gradle.internal.build.event.types;
 
+import org.gradle.internal.Cast;
 import org.gradle.tooling.internal.protocol.events.InternalTestMetadataDescriptor;
 import org.gradle.tooling.internal.protocol.events.InternalTestMetadataEvent;
-import org.jspecify.annotations.NonNull;
+import org.gradle.tooling.internal.protocol.events.InternalTestMetadataEventVersion2;
 
+import java.util.Collections;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Default implementation of the {@code InternalTestMetadataEvent} interface.
  *
  * This is created by the provider side of the tooling API.
  */
-public final class DefaultTestMetadataEvent extends AbstractProgressEvent<InternalTestMetadataDescriptor> implements InternalTestMetadataEvent {
-    private static final int KEYS_TO_SUMMARIZE = 3;
+public final class DefaultTestMetadataEvent extends AbstractProgressEvent<InternalTestMetadataDescriptor> implements InternalTestMetadataEvent, InternalTestMetadataEventVersion2 {
+    private final Object payload;
 
-    private final Map<String, Object> values;
-
-    public DefaultTestMetadataEvent(long startTime, InternalTestMetadataDescriptor descriptor, Map<String, Object> values) {
+    public DefaultTestMetadataEvent(long startTime, InternalTestMetadataDescriptor descriptor, Object payload) {
         super(startTime, descriptor);
-        this.values = values;
+        this.payload = payload;
     }
 
     @Override
     public String getDisplayName() {
-        return getDescriptor().getDisplayName() + " containing: " + summarizeKeys();
-    }
-
-    @NonNull
-    private String summarizeKeys() {
-        return values.keySet().stream().limit(KEYS_TO_SUMMARIZE).collect(Collectors.joining(", "));
+        return getDescriptor().getDisplayName() + " containing: " + payload.getClass().getCanonicalName();
     }
 
     @Override
     public Map<String, Object> getValues() {
-        return values;
+        if (payload instanceof Map) {
+            return Cast.uncheckedNonnullCast(payload);
+        }
+        return Collections.emptyMap();
+    }
+
+    @Override
+    public Object getPayload() {
+        return payload;
     }
 }

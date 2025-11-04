@@ -67,6 +67,12 @@ class LifecycleTrackingTestEventReporter<T extends TestEventReporterInternal> im
     }
 
     @Override
+    public void metadata(Instant logTime, Object payload) {
+        requireRunning();
+        delegate.metadata(logTime, payload);
+    }
+
+    @Override
     public void succeeded(Instant endTime) {
         markCompleted();
         delegate.succeeded(endTime);

@@ -19,6 +19,7 @@ package org.gradle.api.internal.tasks.testing.worker;
 import com.google.common.base.Throwables;
 import org.gradle.api.internal.tasks.testing.AssertionFailureDetails;
 import org.gradle.api.internal.tasks.testing.AssumptionFailureDetails;
+import org.gradle.api.internal.tasks.testing.DefaultFileAttachment;
 import org.gradle.api.internal.tasks.testing.DefaultNestedTestSuiteDescriptor;
 import org.gradle.api.internal.tasks.testing.DefaultParameterizedTestDescriptor;
 import org.gradle.api.internal.tasks.testing.DefaultTestClassDescriptor;
@@ -51,6 +52,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -74,7 +76,7 @@ public class TestEventSerializer {
         registry.register(TestStartEvent.class, new TestStartEventSerializer());
         registry.register(TestCompleteEvent.class, new TestCompleteEventSerializer(factory));
         registry.register(DefaultTestOutputEvent.class, new DefaultTestOutputEventSerializer(factory));
-        registry.register(DefaultTestMetadataEvent.class, new TestMetadataEventSerializer());
+        registry.register(DefaultTestMetadataEvent.class, new TestMetadataEventSerializer(factory));
 
         Serializer<Throwable> throwableSerializer = factory.getSerializerFor(Throwable.class);
         registry.register(Throwable.class, throwableSerializer);
@@ -153,19 +155,46 @@ public class TestEventSerializer {
 
     @NullMarked
     private static class TestMetadataEventSerializer implements Serializer<DefaultTestMetadataEvent> {
-        private final MapSerializer<String, String> mapSerializer = new MapSerializer<>(BaseSerializerFactory.STRING_SERIALIZER, BaseSerializerFactory.STRING_SERIALIZER);
+        private final MapSerializer<String, String> mapSerializer;
+        private final Serializer<Path> pathSerializer;
+
+        private static final int MAP_TYPE = 0;
+        private static final int FILE_ATTACHMENT_TYPE = 1;
+
+        private TestMetadataEventSerializer(BaseSerializerFactory factory) {
+            this.mapSerializer = new MapSerializer<>(BaseSerializerFactory.STRING_SERIALIZER, BaseSerializerFactory.STRING_SERIALIZER);
+            this.pathSerializer = factory.getSerializerFor(Path.class);
+        }
 
         @Override
         public DefaultTestMetadataEvent read(Decoder decoder) throws Exception {
             long logTime = decoder.readLong();
-            Map<String, String> keyValues = mapSerializer.read(decoder);
-            return new DefaultTestMetadataEvent(logTime, Cast.uncheckedNonnullCast(keyValues));
+            int type = decoder.readInt();
+            switch (type) {
+                case MAP_TYPE:
+                    Map<String, String> keyValues = mapSerializer.read(decoder);
+                    return new DefaultTestMetadataEvent(logTime, Cast.uncheckedNonnullCast(keyValues));
+                case FILE_ATTACHMENT_TYPE:
+                    DefaultFileAttachment fileAttachment = new DefaultFileAttachment(decoder.readString(), pathSerializer.read(decoder));
+                    return new DefaultTestMetadataEvent(logTime, fileAttachment);
+            }
+            throw new IllegalStateException("Unknown type of test metadata: " + type);
         }
 
         @Override
         public void write(Encoder encoder, DefaultTestMetadataEvent value) throws Exception {
             encoder.writeLong(value.getLogTime());
-            mapSerializer.write(encoder, Cast.uncheckedNonnullCast(value.getValues()));
+
+            Object payload = value.getPayload();
+            if (payload instanceof Map) {
+                encoder.writeInt(MAP_TYPE);
+                mapSerializer.write(encoder, Cast.uncheckedNonnullCast(payload));
+            } else if (payload instanceof DefaultFileAttachment) {
+                encoder.writeInt(FILE_ATTACHMENT_TYPE);
+                DefaultFileAttachment fileAttachment =  (DefaultFileAttachment) payload;
+                encoder.writeString(fileAttachment.getMediaType());
+                pathSerializer.write(encoder, fileAttachment.getPathToAttachment());
+            }
         }
     }
 

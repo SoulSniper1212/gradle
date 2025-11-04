@@ -47,4 +47,6 @@ public interface TestEventReporterInternal extends TestEventReporter {
      * @param assumptionFailure the assumption failure that caused the test to be skipped
      */
     void skipped(Instant endTime, @Nullable TestFailure assumptionFailure);
+
+    void metadata(Instant logTime, Object payload);
 }

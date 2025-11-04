@@ -19,6 +19,7 @@ package org.gradle.api.internal.tasks.testing.results.serializable;
 import com.google.common.base.Throwables;
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
+import org.gradle.api.internal.tasks.testing.DefaultFileAttachment;
 import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestDescriptorInternal;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
@@ -45,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -285,7 +287,17 @@ public final class SerializableTestResultStore {
 
         @Override
         public void metadata(TestDescriptorInternal testDescriptor, TestMetadataEvent event) {
-            metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), event.getValues()));
+            if (event.getPayload() instanceof Map) {
+                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), event.getValues()));
+            } else {
+                DefaultFileAttachment fileAttachment = (DefaultFileAttachment) event.getPayload();
+                // TODO: Replace this with something smarter to send the actual FileEntry contents across without going through Map<String, String>
+                Map<String, Object> map = new LinkedHashMap<>();
+                // JUnit Jupiter suggests to use application/octet-stream if media type is unknown
+                map.put(fileAttachment.getPathToAttachment().getFileName() + ":mediaType", fileAttachment.getMediaType());
+                map.put(fileAttachment.getPathToAttachment().getFileName() + ":path", fileAttachment.getPathToAttachment().getFileName().toString());
+                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), map));
+            }
         }
 
         @Override

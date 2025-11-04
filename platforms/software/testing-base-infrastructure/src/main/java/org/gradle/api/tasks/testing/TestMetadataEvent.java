@@ -45,4 +45,6 @@ public interface TestMetadataEvent {
      * @since 8.13
      */
     Map<String, Object> getValues();
+
+    Object getPayload();
 }
