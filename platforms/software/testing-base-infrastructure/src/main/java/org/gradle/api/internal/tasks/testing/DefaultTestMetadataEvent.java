@@ -17,10 +17,7 @@
 package org.gradle.api.internal.tasks.testing;
 
 import org.gradle.api.tasks.testing.TestMetadataEvent;
-import org.gradle.internal.Cast;
 import org.jspecify.annotations.NullMarked;
-
-import java.util.Map;
 
 /**
  * Default implementation of the {@code TestMetadataEvent} interface.
@@ -39,14 +36,6 @@ public final class DefaultTestMetadataEvent implements TestMetadataEvent {
     @Override
     public long getLogTime() {
         return logTime;
-    }
-
-    @Override
-    public Map<String, Object> getValues() {
-        if (payload instanceof Map) {
-            return Cast.uncheckedNonnullCast(payload);
-        }
-        throw new IllegalStateException("Unknown type of test metadata: " + payload.getClass());
     }
 
     @Override

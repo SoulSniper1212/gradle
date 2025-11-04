@@ -18,8 +18,6 @@ package org.gradle.api.tasks.testing;
 
 import org.gradle.api.Incubating;
 
-import java.util.Map;
-
 /**
  * Metadata captured during the execution of a test.
  *
@@ -39,12 +37,10 @@ public interface TestMetadataEvent {
     long getLogTime();
 
     /**
-     * Retrieves the recorded metadata values for this event.
+     * Retrieves the recorded metadata payload for this event.
      *
-     * @return the event metadata values
-     * @since 8.13
+     * @return the event metadata payload
+     * @since 9.3.0
      */
-    Map<String, Object> getValues();
-
     Object getPayload();
 }

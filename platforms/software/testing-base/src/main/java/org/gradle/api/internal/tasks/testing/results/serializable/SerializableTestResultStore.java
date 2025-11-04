@@ -29,6 +29,7 @@ import org.gradle.api.tasks.testing.TestFailure;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestOutputEvent;
 import org.gradle.api.tasks.testing.TestResult;
+import org.gradle.internal.Cast;
 import org.gradle.internal.UncheckedException;
 import org.gradle.internal.concurrent.CompositeStoppable;
 import org.gradle.internal.serialize.ExceptionSerializationUtil;
@@ -288,12 +289,12 @@ public final class SerializableTestResultStore {
         @Override
         public void metadata(TestDescriptorInternal testDescriptor, TestMetadataEvent event) {
             if (event.getPayload() instanceof Map) {
-                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), event.getValues()));
+                Map<String, Object> map = Cast.uncheckedNonnullCast(event.getPayload());
+                metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), map));
             } else {
                 DefaultFileAttachment fileAttachment = (DefaultFileAttachment) event.getPayload();
                 // TODO: Replace this with something smarter to send the actual FileEntry contents across without going through Map<String, String>
                 Map<String, Object> map = new LinkedHashMap<>();
-                // JUnit Jupiter suggests to use application/octet-stream if media type is unknown
                 map.put(fileAttachment.getPathToAttachment().getFileName() + ":mediaType", fileAttachment.getMediaType());
                 map.put(fileAttachment.getPathToAttachment().getFileName() + ":path", fileAttachment.getPathToAttachment().getFileName().toString());
                 metadatas.put(testDescriptor, new SerializedMetadata(event.getLogTime(), map));
