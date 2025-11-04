@@ -18,6 +18,7 @@ package org.gradle.api.internal.tasks.testing.junit.result;
 
 import com.google.common.base.Function;
 import com.google.common.collect.Iterables;
+import org.gradle.api.internal.tasks.testing.DefaultFileAttachment;
 import org.gradle.api.internal.tasks.testing.results.serializable.SerializableFailure;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestOutputEvent;
@@ -81,16 +82,15 @@ public class JUnitXmlResultWriter {
                 writeTestCasesWithDiscreteRerunHandling(writer, methodResults, className, classId);
             }
 
-            // TODO: Render file attachments
-            if (options.includeSystemOutLog) {
+            if (options.includeSystemOutLog || !result.getMetadatas().isEmpty()) {
                 writer.startElement("system-out");
-                writeOutputs(writer, classId, !options.outputPerTestCase, TestOutputEvent.Destination.StdOut);
+                writeOutputs(writer, classId, options.includeSystemOutLog, !options.outputPerTestCase, TestOutputEvent.Destination.StdOut, result.getMetadatas());
                 writer.endElement();
             }
 
             if (options.includeSystemErrLog) {
                 writer.startElement("system-err");
-                writeOutputs(writer, classId, !options.outputPerTestCase, TestOutputEvent.Destination.StdErr);
+                writeOutputs(writer, classId, options.includeSystemErrLog, !options.outputPerTestCase, TestOutputEvent.Destination.StdErr, Collections.emptyList());
                 writer.endElement();
             }
 
@@ -100,12 +100,26 @@ public class JUnitXmlResultWriter {
         }
     }
 
-    private void writeOutputs(SimpleXmlWriter writer, long classId, boolean allClassOutput, TestOutputEvent.Destination destination) throws IOException {
-        writer.startCDATA();
-        if (allClassOutput) {
-            testResultsProvider.writeAllOutput(classId, destination, writer);
-        } else {
-            testResultsProvider.writeNonTestOutput(classId, destination, writer);
+    private void writeOutputs(SimpleXmlWriter writer, long classId, boolean includeRawOutput, boolean allClassOutput, TestOutputEvent.Destination destination, List<TestMetadataEvent> metadatas) throws IOException {
+        boolean mayWrite = includeRawOutput || !metadatas.isEmpty();
+
+        if (mayWrite) {
+            writer.startCDATA();
+            if (allClassOutput) {
+                testResultsProvider.writeAllOutput(classId, destination, writer);
+            } else {
+                testResultsProvider.writeNonTestOutput(classId, destination, writer);
+            }
+            if (!metadatas.isEmpty()) {
+                writer.write('\n');
+                for (TestMetadataEvent metadata : metadatas) {
+                    Object payload = metadata.getPayload();
+                    if (payload instanceof DefaultFileAttachment) {
+                        DefaultFileAttachment fileAttachment = (DefaultFileAttachment) payload;
+                        writer.write("[[ATTACHMENT|" + fileAttachment.getPathToAttachment().toAbsolutePath() + "]]\n");
+                    }
+                }
+            }
         }
         writer.endCDATA();
     }
@@ -266,10 +280,23 @@ public class JUnitXmlResultWriter {
         }
 
         protected void writeOutput(SimpleXmlWriter writer) throws IOException {
-            if (options.includeSystemOutLog && outputProvider.has(TestOutputEvent.Destination.StdOut)) {
+            boolean mayWrite = (options.includeSystemOutLog && outputProvider.has(TestOutputEvent.Destination.StdOut)) || !metadatas.isEmpty();
+            if (mayWrite) {
                 writer.startElement("system-out");
                 writer.startCDATA();
-                outputProvider.write(TestOutputEvent.Destination.StdOut, writer);
+                if (options.includeSystemOutLog && outputProvider.has(TestOutputEvent.Destination.StdOut)) {
+                    outputProvider.write(TestOutputEvent.Destination.StdOut, writer);
+                }
+                if (!metadatas.isEmpty()) {
+                    writer.write('\n');
+                    for (TestMetadataEvent metadata : metadatas) {
+                        Object payload = metadata.getPayload();
+                        if (payload instanceof DefaultFileAttachment) {
+                            DefaultFileAttachment fileAttachment = (DefaultFileAttachment) payload;
+                            writer.write("[[ATTACHMENT|" + fileAttachment.getPathToAttachment().toAbsolutePath() + "]]\n");
+                        }
+                    }
+                }
                 writer.endCDATA();
                 writer.endElement();
             }
@@ -277,7 +304,9 @@ public class JUnitXmlResultWriter {
             if (options.includeSystemErrLog && outputProvider.has(TestOutputEvent.Destination.StdErr)) {
                 writer.startElement("system-err");
                 writer.startCDATA();
+
                 outputProvider.write(TestOutputEvent.Destination.StdErr, writer);
+
                 writer.endCDATA();
                 writer.endElement();
             }
