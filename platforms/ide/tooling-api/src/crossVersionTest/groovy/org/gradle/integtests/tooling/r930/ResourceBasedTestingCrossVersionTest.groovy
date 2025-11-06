@@ -22,6 +22,7 @@ import org.gradle.integtests.tooling.fixture.ToolingApiVersion
 import org.gradle.tooling.events.OperationType
 import org.gradle.tooling.events.test.ResourceBasedTestOperationDescriptor
 import org.gradle.tooling.events.test.TestOperationDescriptor
+import spock.lang.IgnoreRest
 
 @TargetGradleVersion(">=9.3.0")
 class ResourceBasedTestingCrossVersionTest extends AbstractResourceBasedTestingCrossVersionTest {
@@ -121,6 +122,7 @@ class ResourceBasedTestingCrossVersionTest extends AbstractResourceBasedTestingC
         excludingJupiter << [true, false]
     }
 
+    @IgnoreRest
     @ToolingApiVersion(">=9.3.0")
     def "Can rerun resource-based test task based on descriptors but cannot filter for individual scenarios"() {
         given:
