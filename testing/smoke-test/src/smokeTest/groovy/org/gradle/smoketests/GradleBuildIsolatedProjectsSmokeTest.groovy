@@ -36,15 +36,30 @@ class GradleBuildIsolatedProjectsSmokeTest extends AbstractGradleBuildIsolatedPr
         ]
 
         when:
-        maxIsolatedProjectProblems = 1
+        maxIsolatedProjectProblems = 2
         isolatedProjectsRun(tasks)
 
         then:
         result.assertConfigurationCacheStateStoreDiscarded()
 
         fixture.assertHtmlReportHasProblems(result.output) {
-            totalProblemsCount = 1
+            totalProblemsCount = 2
             withUniqueProblems(
+                "Project :kotlin-dsl cannot dynamically look up a property in the parent project :",
+                    /*
+                TODO This is coming from the Shadow plugin, we should submit an issue to them:
+                Exception at `com.github.jengelman.gradle.plugins.shadow.internal.GradleCompatKt.findOptionalProperty(GradleCompat.kt:43)`
+                    org.gradle.api.InvalidUserCodeException: Project ':kotlin-dsl' cannot dynamically look up a property in the parent project ':'
+                        at org.gradle.api.internal.project.DefaultProject.findProperty(DefaultProject.java:1157)
+                        at com.github.jengelman.gradle.plugins.shadow.internal.GradleCompatKt.findOptionalProperty(GradleCompat.kt:43)
+                        at com.github.jengelman.gradle.plugins.shadow.ShadowPlugin.configureBuildScan(ShadowPlugin.kt:44)
+                        at com.github.jengelman.gradle.plugins.shadow.ShadowPlugin.apply(ShadowPlugin.kt:33)
+                        at com.github.jengelman.gradle.plugins.shadow.ShadowPlugin.apply(ShadowPlugin.kt:12)
+                        at org.gradle.kotlin.dsl.execution.Interpreter$ProgramHost.applyPluginsTo(Interpreter.kt:387)
+                        at Program.execute(Unknown Source)
+                        at java.base/java.lang.Thread.run(Thread.java:840)
+                */
+
                 "Project :docs cannot dynamically look up a property in the parent project :",
             )
         }
